@@ -4,11 +4,15 @@ import {
   McpCaptureTargetsResult,
   McpDeviceInfo,
   McpNavigateResult,
+  McpSaveDeviceResult,
+  McpSaveSuiteResult,
   McpSetActiveDevicesResult,
   McpSetDeviceOptionsResult,
   McpSetMirroringResult,
   McpSkippedCapture,
+  McpSuiteInfo,
 } from '../../common/mcp';
+import {recordReplacedVersion} from './save-history';
 import {GetMainWindow, sendBridgeCommand} from './bridge';
 import {assertAllowedFileUrl, fileUrlRejection} from './file-url';
 import {clickElement, readPage, typeText} from './interactions';
@@ -79,6 +83,46 @@ export const registerTools = (server: McpServer, getMainWindow: GetMainWindow) =
         'set-active-devices',
         {devices}
       );
+      return textResult(result);
+    } catch (error) {
+      return errorResult(error);
+    }
+  });
+
+  server.registerTool('save_device', toolDefs.save_device, async (options) => {
+    try {
+      const {previous, ...result} = await sendBridgeCommand<McpSaveDeviceResult>(
+        getMainWindow,
+        'save-device',
+        options
+      );
+      if (previous !== undefined) {
+        recordReplacedVersion('device', previous);
+      }
+      return textResult(result);
+    } catch (error) {
+      return errorResult(error);
+    }
+  });
+
+  server.registerTool('list_suites', toolDefs.list_suites, async () => {
+    try {
+      return textResult(await sendBridgeCommand<McpSuiteInfo[]>(getMainWindow, 'list-suites'));
+    } catch (error) {
+      return errorResult(error);
+    }
+  });
+
+  server.registerTool('save_suite', toolDefs.save_suite, async (options) => {
+    try {
+      const {previous, ...result} = await sendBridgeCommand<McpSaveSuiteResult>(
+        getMainWindow,
+        'save-suite',
+        options
+      );
+      if (previous !== undefined) {
+        recordReplacedVersion('suite', previous);
+      }
       return textResult(result);
     } catch (error) {
       return errorResult(error);

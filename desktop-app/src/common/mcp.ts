@@ -1,4 +1,6 @@
 import type {PreviewLayout} from './constants';
+import type {CustomDeviceType} from './custom-device';
+import type {Device} from './deviceList';
 
 export const DEFAULT_MCP_PORT = 12720;
 
@@ -26,6 +28,8 @@ export const MCP_SERVER_INSTRUCTIONS =
   'one call. Use set_mirroring to isolate one preview or enable shared interactions, and ' +
   'set_device_options to test custom viewport sizes, orientation, and color scheme without ' +
   'changing saved device presets. get_app_state reports the effective settings. ' +
+  'To keep a size or a set of sizes for later sessions, save it with save_device and ' +
+  'save_suite (list_suites shows the saved suites). ' +
   'Use read_page to find selectors for click and type_text when testing menus, ' +
   'links, and forms. Use scroll_to with a selector, text, or x/y coordinates to inspect ' +
   'content below the fold. Screenshots default to labeled viewport JPEGs capped at 1000px ' +
@@ -57,7 +61,10 @@ export type McpBridgeCommand =
   | 'set-active-devices'
   | 'get-capture-targets'
   | 'set-mirroring'
-  | 'set-device-options';
+  | 'set-device-options'
+  | 'save-device'
+  | 'list-suites'
+  | 'save-suite';
 
 export interface McpBridgeRequest {
   requestId: string;
@@ -98,6 +105,50 @@ export interface McpDeviceInfo extends Omit<
 > {
   isCustom: boolean;
   isActive: boolean;
+  /** Custom devices only: pass it to save_device to change the device. */
+  revision?: string;
+}
+
+export interface McpSaveDevicePayload {
+  name: string;
+  width: number;
+  height: number;
+  type?: CustomDeviceType;
+  dpr?: number;
+  userAgent?: string;
+  touch?: boolean;
+  mobile?: boolean;
+  revision?: string;
+}
+
+export interface McpSaveDeviceResult {
+  device: McpDeviceInfo;
+  created: boolean;
+  /** The stored device this save replaced; kept in the save history, not returned to the agent. */
+  previous?: Device;
+}
+
+export interface McpSuiteInfo {
+  id: string;
+  name: string;
+  devices: string[];
+  isActive: boolean;
+  /** Pass it to save_suite to change the suite. */
+  revision: string;
+}
+
+export interface McpSaveSuitePayload {
+  name: string;
+  devices: string[];
+  activate?: boolean;
+  revision?: string;
+}
+
+export interface McpSaveSuiteResult {
+  suite: McpSuiteInfo;
+  created: boolean;
+  /** The suite this save replaced; kept in the save history, not returned to the agent. */
+  previous?: {id: string; name: string; devices: string[]};
 }
 
 export interface McpNavigatePayload {

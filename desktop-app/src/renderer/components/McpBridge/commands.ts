@@ -1,4 +1,14 @@
-import {Device, getDevicesMap} from 'common/deviceList';
+import {
+  capabilitiesOf,
+  CUSTOM_DEVICE_MAX_SIZE,
+  CUSTOM_DEVICE_MIN_SIZE,
+  CUSTOM_DEVICE_TYPES,
+  DUPLICATE_DEVICE_NAME_MESSAGE,
+  formFactorDefaults,
+  isValidCustomDeviceSize,
+  revisionOf,
+} from 'common/custom-device';
+import {defaultDevices, Device, getDevicesMap, invalidateDevicesMap} from 'common/deviceList';
 import {
   McpActiveDevice,
   McpAppState,
@@ -8,17 +18,26 @@ import {
   McpDeviceInfo,
   McpNavigatePayload,
   McpNavigateResult,
+  McpSaveDevicePayload,
+  McpSaveDeviceResult,
+  McpSaveSuitePayload,
+  McpSaveSuiteResult,
   McpSetActiveDevicesPayload,
   McpSetActiveDevicesResult,
   McpSetDeviceOptionsPayload,
   McpSetDeviceOptionsResult,
   McpSetMirroringPayload,
   McpSetMirroringResult,
+  McpSuiteInfo,
 } from 'common/mcp';
 import {Store} from 'redux';
+import {v4 as uuidv4} from 'uuid';
 import {
+  addSuite,
   getEffectiveDeviceViewport,
+  PreviewSuite,
   selectActiveSuite,
+  setActiveSuite,
   setSuiteDevices,
   setViewportOptions,
 } from 'renderer/store/features/device-manager';
@@ -88,13 +107,201 @@ const getAppState = (state: RootState): McpAppState => ({
   activeDevices: getActiveDevices(state).map((device) => toActiveDevice(device, state)),
 });
 
+const toListedDevice = (device: Device, activeIds: Set<string>): McpDeviceInfo => ({
+  ...toDeviceInfo(device),
+  isCustom: device.isCustom ?? false,
+  isActive: activeIds.has(device.id),
+  ...(device.isCustom ? {revision: revisionOf(device)} : {}),
+});
+
 const listDevices = (state: RootState): McpDeviceInfo[] => {
   const activeIds = new Set(selectActiveSuite(state).devices);
-  return Object.values(getDevicesMap()).map((device) => ({
-    ...toDeviceInfo(device),
-    isCustom: device.isCustom ?? false,
-    isActive: activeIds.has(device.id),
-  }));
+  return Object.values(getDevicesMap()).map((device) => toListedDevice(device, activeIds));
+};
+
+/** A save over a saved value refuses unless it names the revision it last read, and shows what is there now. */
+const assertRevision = (
+  kind: string,
+  name: string,
+  current: unknown,
+  given: string | undefined
+) => {
+  const currentRevision = revisionOf(current);
+  if (given === currentRevision) {
+    return;
+  }
+  const state = given === undefined ? 'already exists' : `has changed since revision ${given}`;
+  throw new Error(
+    `${kind} "${name}" ${state}. It is now ${JSON.stringify(current)} (revision ${currentRevision}). ` +
+      `To replace it, retry with revision "${currentRevision}".`
+  );
+};
+
+const storedCustomDevices = (): Device[] =>
+  window.electron.store.get('deviceManager.customDevices') ?? [];
+
+const saveDevice = (store: AppStore, payload: McpSaveDevicePayload): McpSaveDeviceResult => {
+  const name = typeof payload?.name === 'string' ? payload.name.trim() : '';
+  if (name === '') {
+    throw new Error('name is required.');
+  }
+  for (const [field, value] of Object.entries({width: payload.width, height: payload.height})) {
+    if (!isValidCustomDeviceSize(value)) {
+      throw new Error(
+        `${field} must be an integer between ${CUSTOM_DEVICE_MIN_SIZE} and ${CUSTOM_DEVICE_MAX_SIZE} CSS pixels.`
+      );
+    }
+  }
+  const {type, dpr, userAgent, touch, mobile, revision} = payload;
+  if (type !== undefined && !(CUSTOM_DEVICE_TYPES as readonly string[]).includes(type)) {
+    throw new Error(`type must be one of ${CUSTOM_DEVICE_TYPES.join(', ')}.`);
+  }
+  if (dpr !== undefined && !(typeof dpr === 'number' && dpr > 0 && dpr <= 10)) {
+    throw new Error('dpr must be a number greater than 0 and at most 10.');
+  }
+  if (defaultDevices.some((device) => device.name === name)) {
+    throw new Error(`${DUPLICATE_DEVICE_NAME_MESSAGE} "${name}" is a built-in preset.`);
+  }
+
+  const stored = storedCustomDevices();
+  const existing = stored.find((device) => device.name === name);
+  if (existing !== undefined) {
+    assertRevision('Device', name, existing, revision);
+  } else if (revision !== undefined) {
+    throw new Error(`No saved custom device is named "${name}". Omit revision to create it.`);
+  } else if (type === undefined) {
+    throw new Error(`type is required for a new device: ${CUSTOM_DEVICE_TYPES.join(', ')}.`);
+  }
+
+  const resolvedType = type ?? existing!.type;
+  // A new form factor brings its own user agent and capabilities, as the
+  // Device Manager form does; anything supplied explicitly wins.
+  const base =
+    existing === undefined || resolvedType !== existing.type
+      ? formFactorDefaults(resolvedType)
+      : existing;
+  const isTouchCapable = touch ?? base.isTouchCapable;
+  const isMobileCapable = mobile ?? base.isMobileCapable;
+  const device: Device = {
+    id: existing?.id ?? uuidv4(),
+    name,
+    width: payload.width,
+    height: payload.height,
+    userAgent: userAgent ?? base.userAgent,
+    type: resolvedType,
+    dpr: dpr ?? existing?.dpr ?? 1,
+    isTouchCapable,
+    isMobileCapable,
+    capabilities: capabilitiesOf(isTouchCapable, isMobileCapable),
+    isCustom: true,
+  };
+
+  window.electron.store.set(
+    'deviceManager.customDevices',
+    existing === undefined
+      ? [...stored, device]
+      : stored.map((item) => (item.id === device.id ? device : item))
+  );
+  invalidateDevicesMap();
+  if (existing !== undefined) {
+    // Previews read devices from the catalogue during render; a fresh suite
+    // array re-renders every suite showing this device at its new size.
+    store
+      .getState()
+      .deviceManager.suites.filter((suite) => suite.devices.includes(device.id))
+      .forEach((suite) =>
+        store.dispatch(setSuiteDevices({suite: suite.id, devices: [...suite.devices]}))
+      );
+  }
+  const activeIds = new Set(selectActiveSuite(store.getState()).devices);
+  return {
+    device: toListedDevice(device, activeIds),
+    created: existing === undefined,
+    ...(existing !== undefined ? {previous: existing} : {}),
+  };
+};
+
+const suiteContent = (suite: PreviewSuite) => ({name: suite.name, devices: suite.devices});
+
+const toSuiteInfo = (suite: PreviewSuite, activeId: string): McpSuiteInfo => ({
+  id: suite.id,
+  name: suite.name,
+  devices: [...suite.devices],
+  isActive: suite.id === activeId,
+  revision: revisionOf(suiteContent(suite)),
+});
+
+const listSuites = (state: RootState): McpSuiteInfo[] => {
+  const activeId = selectActiveSuite(state).id;
+  return state.deviceManager.suites.map((suite) => toSuiteInfo(suite, activeId));
+};
+
+const saveSuite = async (
+  store: AppStore,
+  payload: McpSaveSuitePayload
+): Promise<McpSaveSuiteResult> => {
+  const name = typeof payload?.name === 'string' ? payload.name.trim() : '';
+  if (name === '') {
+    throw new Error('name is required.');
+  }
+  const queries = Array.isArray(payload.devices) ? payload.devices : [];
+  if (queries.length === 0) {
+    throw new Error('Provide at least one device id or name.');
+  }
+  const {activate = true, revision} = payload;
+  if (typeof activate !== 'boolean') {
+    throw new Error('activate must be a boolean.');
+  }
+  const devicesMap = getDevicesMap();
+  const ids: string[] = [];
+  const unmatched: string[] = [];
+  queries.forEach((query) => {
+    const device = resolveDeviceQuery(devicesMap, query);
+    if (device === undefined) {
+      unmatched.push(query);
+    } else if (!ids.includes(device.id)) {
+      ids.push(device.id);
+    }
+  });
+  if (unmatched.length > 0) {
+    throw new Error(
+      `Unknown devices: ${unmatched.join(', ')}. Use the list_devices tool to see valid ids and names.`
+    );
+  }
+
+  const state = store.getState();
+  const existing = state.deviceManager.suites.find((suite) => suite.name === name);
+  const previousActiveId = selectActiveSuite(state).id;
+  let id: string;
+  if (existing !== undefined) {
+    assertRevision('Suite', name, suiteContent(existing), revision);
+    id = existing.id;
+    store.dispatch(setSuiteDevices({suite: id, devices: ids}));
+    if (activate) {
+      store.dispatch(setActiveSuite(id));
+    }
+  } else {
+    if (revision !== undefined) {
+      throw new Error(`No saved suite is named "${name}". Omit revision to create it.`);
+    }
+    id = uuidv4();
+    // addSuite also makes the new suite active.
+    store.dispatch(addSuite({id, name, devices: ids}));
+    if (!activate) {
+      store.dispatch(setActiveSuite(previousActiveId));
+    }
+  }
+  if (selectActiveSuite(store.getState()).id === id) {
+    // Give the new webviews a moment to mount before subsequent tool calls.
+    await sleep(300);
+  }
+  const next = store.getState();
+  const saved = next.deviceManager.suites.find((suite) => suite.id === id)!;
+  return {
+    suite: toSuiteInfo(saved, selectActiveSuite(next).id),
+    created: existing === undefined,
+    ...(existing !== undefined ? {previous: {id: existing.id, ...suiteContent(existing)}} : {}),
+  };
 };
 
 const setActiveDevices = async (
@@ -437,6 +644,12 @@ export const executeMcpCommand = async (
       return navigate(store, payload as McpNavigatePayload);
     case 'get-capture-targets':
       return getCaptureTargets(store.getState(), (payload ?? {}) as McpCaptureTargetsPayload);
+    case 'save-device':
+      return saveDevice(store, payload as McpSaveDevicePayload);
+    case 'list-suites':
+      return listSuites(store.getState());
+    case 'save-suite':
+      return saveSuite(store, payload as McpSaveSuitePayload);
     default:
       throw new Error(`Unknown MCP command: ${command}`);
   }

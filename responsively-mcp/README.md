@@ -44,6 +44,9 @@ claude mcp add responsively -- npx -y @responsively/mcp
 | `set_active_devices` | Select browser viewports for responsive testing by device id or name                                                 |
 | `set_mirroring`      | Enable or disable shared interactions for one device or all active previews                                          |
 | `set_device_options` | Change a preview's width, height, orientation, or color scheme for the current session                               |
+| `save_device`        | Save or replace a custom device preset that persists across sessions                                                 |
+| `list_suites`        | List the saved preview suites, the active one, and each suite's revision                                             |
+| `save_suite`         | Save or replace a named suite of devices that persists across sessions, and optionally switch to it                  |
 | `screenshot`         | Capture labeled viewport or full-page images, optionally at original resolution, for one or all previews             |
 | `scroll_to`          | Scroll to a unique CSS selector, visible text, or absolute page coordinates; supports nested containers for elements |
 | `read_page`          | Read a viewport's page text and interactive elements with CSS selectors                                              |

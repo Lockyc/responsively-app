@@ -1,13 +1,17 @@
 import {Icon} from '@iconify/react';
 import cx from 'classnames';
+import {
+  capabilitiesOf,
+  CUSTOM_DEVICE_MAX_SIZE as MAX_SIZE,
+  CUSTOM_DEVICE_MIN_SIZE as MIN_SIZE,
+  DESKTOP_UA,
+  DUPLICATE_DEVICE_NAME_MESSAGE,
+  formFactorDefaults,
+  PHONE_UA,
+} from 'common/custom-device';
 import {Device} from 'common/deviceList';
 import {useEffect, useId, useState} from 'react';
 import {v4 as uuidv4} from 'uuid';
-
-const DESKTOP_UA =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/87.0.4280.88 Safari/537.36';
-const PHONE_UA =
-  'Mozilla/5.0 (iPhone; CPU iPhone OS 13_2_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0.3 Mobile/15E148 Safari/604.1';
 
 const DPR_OPTIONS = [1, 1.5, 2, 2.75, 3];
 const TYPE_OPTIONS: Array<{id: string; label: string; icon: string}> = [
@@ -16,8 +20,6 @@ const TYPE_OPTIONS: Array<{id: string; label: string; icon: string}> = [
   {id: 'notebook', label: 'Laptop', icon: 'lucide:laptop'},
 ];
 
-const MIN_SIZE = 50;
-const MAX_SIZE = 6000;
 const PREVIEW_W = 170;
 const PREVIEW_H = 116;
 
@@ -69,14 +71,12 @@ const DeviceForm = ({
   // Picking a form factor fills in a matching UA and capabilities, but never
   // overwrites a UA the user typed.
   useEffect(() => {
-    if ((type === 'phone' || type === 'tablet') && (userAgent === DESKTOP_UA || userAgent === '')) {
-      setUserAgent(PHONE_UA);
-      setIsMobileCapable(true);
-      setIsTouchCapable(true);
-    } else if (type === 'notebook' && (userAgent === PHONE_UA || userAgent === '')) {
-      setUserAgent(DESKTOP_UA);
-      setIsMobileCapable(false);
-      setIsTouchCapable(false);
+    const otherFormFactorUa = type === 'notebook' ? PHONE_UA : DESKTOP_UA;
+    if (userAgent === otherFormFactorUa || userAgent === '') {
+      const defaults = formFactorDefaults(type);
+      setUserAgent(defaults.userAgent);
+      setIsMobileCapable(defaults.isMobileCapable);
+      setIsTouchCapable(defaults.isTouchCapable);
     }
   }, [type, userAgent]);
 
@@ -90,12 +90,9 @@ const DeviceForm = ({
   const save = async () => {
     const clash = existingDevices.find((d) => d.name === name.trim());
     if (clash != null && (isNew || clash.id !== device.id)) {
-      setNameError('A device with this name already exists, try a different name.');
+      setNameError(DUPLICATE_DEVICE_NAME_MESSAGE);
       return;
     }
-    const capabilities: string[] = [];
-    if (isTouchCapable) capabilities.push('touch');
-    if (isMobileCapable) capabilities.push('mobile');
 
     await onSave(
       {
@@ -108,7 +105,7 @@ const DeviceForm = ({
         dpr,
         isTouchCapable,
         isMobileCapable,
-        capabilities,
+        capabilities: capabilitiesOf(isTouchCapable, isMobileCapable),
         isCustom: true,
       },
       isNew,

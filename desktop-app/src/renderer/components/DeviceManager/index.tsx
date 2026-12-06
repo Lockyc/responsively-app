@@ -82,10 +82,14 @@ const DeviceManagerSheet = () => {
     invalidateDevicesMap();
   };
 
+  // Writes start from the stored list, not this sheet's copy, so a device
+  // saved elsewhere (the MCP save_device tool) while the sheet is open survives.
+  const storedCustomDevices = (): Device[] =>
+    window.electron.store.get('deviceManager.customDevices') ?? [];
+
   const onSaveDevice = async (device: Device, isNew: boolean, addToSuite: boolean) => {
-    const next = isNew
-      ? [...customDevices, device]
-      : customDevices.map((d) => (d.id === device.id ? device : d));
+    const stored = storedCustomDevices();
+    const next = isNew ? [...stored, device] : stored.map((d) => (d.id === device.id ? device : d));
     saveCustomDevices(next);
     if (isNew && addToSuite) {
       dispatch(
@@ -95,7 +99,7 @@ const DeviceManagerSheet = () => {
   };
 
   const onRemoveDevice = (device: Device) => {
-    saveCustomDevices(customDevices.filter((d) => d.id !== device.id));
+    saveCustomDevices(storedCustomDevices().filter((d) => d.id !== device.id));
     dispatch(
       setSuiteDevices({
         suite: activeSuite.id,

@@ -4,5 +4,6 @@
 > Differences from upstream:
 >
 > - The auto-updater checks this fork's releases, not upstream's, so it never replaces this build with upstream's binary.
+> - The MCP server can save what an agent sets up: `save_device` keeps a custom device preset and `save_suite` keeps a named set of devices, both persisting across launches, with `list_suites` to read them back. Upstream's MCP tools change the current session only. A save that would replace a device or suite needs the revision the agent last read, and is refused with the current values if you changed it since; every replaced version is appended to `mcp-save-history.jsonl` in the app's data folder (`~/Library/Application Support/ResponsivelyApp/` on macOS).
 >
 > Upstream's website downloads and Homebrew cask install upstream's binary, not this fork. Upstream: [responsively-org/responsively-app](https://github.com/responsively-org/responsively-app).

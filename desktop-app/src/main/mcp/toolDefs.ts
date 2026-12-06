@@ -1,11 +1,18 @@
 import {z} from 'zod';
+import {
+  CUSTOM_DEVICE_MAX_SIZE,
+  CUSTOM_DEVICE_MIN_SIZE,
+  CUSTOM_DEVICE_TYPES,
+} from '../../common/custom-device';
 
 /**
  * Pure tool metadata (descriptions + zod input shapes) shared by the live
  * server (tools.ts) and the manifest build script that runs OUTSIDE Electron
  * (.erb/scripts/generate-mcp-manifest.ts). This module must only ever import
- * zod — never electron or anything that does.
+ * zod and dependency-free modules — never electron or anything that does.
  */
+
+const SIZE_RANGE = `${CUSTOM_DEVICE_MIN_SIZE}–${CUSTOM_DEVICE_MAX_SIZE}`;
 export const toolDefs = {
   get_app_state: {
     description:
@@ -109,6 +116,72 @@ export const toolDefs = {
         .describe(
           'Clear this device’s session viewport options and individual rotation before applying supplied fields'
         ),
+    },
+  },
+  save_device: {
+    description:
+      'Save a custom device preset in Responsively App so a viewport size persists across ' +
+      'sessions and appears in list_devices and the Device Manager. Creates a new custom ' +
+      'device, or replaces the saved custom device with the same exact name. Replacing ' +
+      'requires the revision list_devices reports for that device; a save over a device that ' +
+      'changed since is refused and the refusal shows its current values and revision. ' +
+      'Built-in preset names cannot be reused. A new device needs type; its user agent and ' +
+      'touch/mobile capabilities follow the type unless given. Does not add the device to a ' +
+      'suite: use save_suite or set_active_devices. Every replaced version is kept in the ' +
+      "app's save history.",
+    inputSchema: {
+      name: z.string().trim().min(1).describe('Device name, unique across all devices'),
+      width: z
+        .number()
+        .int()
+        .min(CUSTOM_DEVICE_MIN_SIZE)
+        .max(CUSTOM_DEVICE_MAX_SIZE)
+        .describe(`Viewport width in CSS pixels (${SIZE_RANGE})`),
+      height: z
+        .number()
+        .int()
+        .min(CUSTOM_DEVICE_MIN_SIZE)
+        .max(CUSTOM_DEVICE_MAX_SIZE)
+        .describe(`Viewport height in CSS pixels (${SIZE_RANGE})`),
+      type: z
+        .enum(CUSTOM_DEVICE_TYPES)
+        .optional()
+        .describe('Form factor; required for a new device'),
+      dpr: z.number().positive().max(10).optional().describe('Device pixel ratio (default 1)'),
+      userAgent: z.string().optional().describe('User agent; defaults to one matching type'),
+      touch: z.boolean().optional().describe('Touch capable; defaults to true except notebook'),
+      mobile: z.boolean().optional().describe('Mobile capable; defaults to true except notebook'),
+      revision: z
+        .string()
+        .optional()
+        .describe('Required to replace a saved device: its revision from list_devices'),
+    },
+  },
+  list_suites: {
+    description:
+      'List the saved preview suites in Responsively App: each suite is a named set of ' +
+      'devices shown together. Returns id, name, device ids, whether it is the active suite, ' +
+      'and the revision save_suite needs to change it.',
+  },
+  save_suite: {
+    description:
+      'Save a preview suite in Responsively App: a named set of devices that persists across ' +
+      'sessions and can be switched to in the toolbar. Creates a new suite, or replaces the ' +
+      'devices of the saved suite with the same exact name. Replacing requires the revision ' +
+      'list_suites reports; a save over a suite that changed since is refused and the refusal ' +
+      'shows its current devices and revision. Makes the suite active unless activate is ' +
+      "false. Every replaced version is kept in the app's save history.",
+    inputSchema: {
+      name: z.string().trim().min(1).describe('Suite name'),
+      devices: z
+        .array(z.string())
+        .min(1)
+        .describe('Device ids or exact device names, in display order'),
+      activate: z.boolean().optional().describe('Show this suite now (default true)'),
+      revision: z
+        .string()
+        .optional()
+        .describe('Required to replace a saved suite: its revision from list_suites'),
     },
   },
   read_page: {
