@@ -31,12 +31,20 @@ export const capabilitiesOf = (isTouchCapable: boolean, isMobileCapable: boolean
 export const isValidCustomDeviceSize = (size: number) =>
   Number.isInteger(size) && size >= CUSTOM_DEVICE_MIN_SIZE && size <= CUSTOM_DEVICE_MAX_SIZE;
 
+/** JSON with object keys sorted, so equal content serialises the same whatever its key order. */
+const canonicalJson = (value: unknown): string =>
+  JSON.stringify(value, (_key, item) =>
+    item !== null && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : item
+  );
+
 /**
  * A short content hash of a saved value. A writer passes back the revision it
  * last read, and a save over a value that has since changed is refused.
  */
 export const revisionOf = (value: unknown): string => {
-  const text = JSON.stringify(value);
+  const text = canonicalJson(value);
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i += 1) {
     hash ^= text.charCodeAt(i);

@@ -106,6 +106,29 @@ describe('MCP save tools', () => {
       ]);
     });
 
+    it('keeps the revision when a device saved in another key order is re-saved unchanged', async () => {
+      saved['deviceManager.customDevices'] = [
+        {
+          isCustom: true,
+          capabilities: ['touch', 'mobile'],
+          isMobileCapable: true,
+          isTouchCapable: true,
+          dpr: 3,
+          type: 'phone',
+          userAgent: PHONE_UA,
+          height: 714,
+          width: 396,
+          name: 'Phone',
+          id: 'hand-written',
+        },
+      ];
+      invalidateDevicesMap();
+      const listed = (await executeMcpCommand(store, 'list-devices', {})) as McpDeviceInfo[];
+      const {revision} = listed.find((device) => device.name === 'Phone')!;
+      const result = await saveDevice({name: 'Phone', width: 396, height: 714, revision});
+      expect(result.device.revision).toBe(revision);
+    });
+
     it('re-renders a suite showing a replaced device at its new size', async () => {
       const {device} = await saveDevice({name: 'Phone', width: 402, height: 874, type: 'phone'});
       await saveSuite({name: 'Mine', devices: ['Phone']});
