@@ -1,0 +1,10 @@
+name = "responsively-app"
+summary = "The lockyc fork of Responsively App, built from source without the account sign-in screen, whose MCP server can save device presets and suites"
+status = "active"
+tags = ["responsive-design", "electron", "mcp", "fork"]
+
+# Fork-only files are kept to a minimum so upstream merges stay conflict-free. A fork of
+# someone else's app stays off the lockyc profile README.
+[fleet]
+exempt = ["hookhost", "hookspath", "roadmap", "profile"]
+exempt_note = "upstream fork; fork-only surface kept minimal"
