@@ -6,5 +6,5 @@ tags = ["responsive-design", "electron", "mcp", "fork"]
 # Fork-only files are kept to a minimum so upstream merges stay conflict-free. A fork of
 # someone else's app stays off the lockyc profile README.
 [fleet]
-exempt = ["hookhost", "hookspath", "roadmap", "profile"]
-exempt_note = "upstream fork; fork-only surface kept minimal"
+exempt = ["hookhost", "hookspath", "roadmap", "profile", "license", "gitignore", "justfile"]
+exempt_note = "upstream fork; fork-only surface kept minimal, and it keeps upstream's AGPL-3.0 licence"

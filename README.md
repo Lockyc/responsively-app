@@ -1,3 +1,7 @@
+# Responsively App, lockyc fork
+
+![Platform](https://img.shields.io/badge/platform-macOS-555) [![License](https://img.shields.io/github/license/lockyc/responsively-app)](LICENSE)
+
 > [!NOTE]
 > **This fork builds Responsively App from its public source.** Pick it over upstream's macOS download if you want the app without the account sign-in screen: upstream's v2.0.0 macOS binary opens on "Welcome to Responsively — Sign in" at launch, and that screen is not in this repository's source, so a build from here never shows it. You give up upstream's signed, notarised download and its auto-updates: build it yourself (`desktop-app/`, `yarn install` then `yarn package`).
 >
